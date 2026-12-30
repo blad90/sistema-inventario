@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IniciarSesionCasoDeUso.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.aplicacion.casodeuso</a> &gt; <span class="el_source">IniciarSesionCasoDeUso.java</span></div><h1>IniciarSesionCasoDeUso.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.aplicacion.casodeuso;
+
+import com.sistemainventario.productos.aplicacion.puerto.entrada.IniciarSesion;
+import com.sistemainventario.productos.aplicacion.puerto.salida.CifradorClaves;
+import com.sistemainventario.productos.aplicacion.puerto.salida.EmisorTokens;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioUsuarios;
+import com.sistemainventario.productos.aplicacion.resultado.TokenEmitido;
+import com.sistemainventario.productos.dominio.excepcion.CredencialesInvalidasException;
+import com.sistemainventario.productos.dominio.modelo.Usuario;
+import com.sistemainventario.productos.dominio.modelo.Validaciones;
+
+public final class IniciarSesionCasoDeUso implements IniciarSesion {
+
+    /** bcrypt ignora lo que pase de 72 bytes; el límite también evita cifrar entradas enormes. */
+    static final int CLAVE_MAXIMA = 72;
+
+    private final RepositorioUsuarios usuarios;
+    private final CifradorClaves cifrador;
+    private final EmisorTokens emisor;
+    private final String hashSenuelo;
+
+<span class="fc" id="L22">    public IniciarSesionCasoDeUso(RepositorioUsuarios usuarios, CifradorClaves cifrador, EmisorTokens emisor) {</span>
+<span class="fc" id="L23">        this.usuarios = usuarios;</span>
+<span class="fc" id="L24">        this.cifrador = cifrador;</span>
+<span class="fc" id="L25">        this.emisor = emisor;</span>
+<span class="fc" id="L26">        this.hashSenuelo = cifrador.cifrar(&quot;clave-que-nadie-usa&quot;);</span>
+<span class="fc" id="L27">    }</span>
+
+    @Override
+    public TokenEmitido ejecutar(String nombreUsuario, String clave) {
+<span class="fc" id="L31">        Validaciones.textoObligatorio(nombreUsuario, &quot;nombreUsuario&quot;, Usuario.NOMBRE_MAXIMO);</span>
+<span class="fc" id="L32">        Validaciones.textoObligatorio(clave, &quot;clave&quot;, CLAVE_MAXIMA);</span>
+<span class="fc" id="L33">        var usuario = usuarios.buscarPorNombre(nombreUsuario).filter(Usuario::activo);</span>
+        // Se comprueba siempre un hash: si no, el tiempo de respuesta revelaría qué usuarios existen.
+<span class="fc" id="L35">        boolean coincide = cifrador.coincide(clave, usuario.map(Usuario::claveHash).orElse(hashSenuelo));</span>
+<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (usuario.isEmpty() || !coincide) {</span>
+<span class="fc" id="L37">            throw new CredencialesInvalidasException();</span>
+        }
+<span class="fc" id="L39">        return emisor.emitir(usuario.get());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

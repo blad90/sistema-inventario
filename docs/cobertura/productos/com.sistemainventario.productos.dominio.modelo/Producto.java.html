@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Producto.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.dominio.modelo</a> &gt; <span class="el_source">Producto.java</span></div><h1>Producto.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.dominio.modelo;
+
+import static com.sistemainventario.productos.dominio.modelo.Validaciones.noNegativo;
+import static com.sistemainventario.productos.dominio.modelo.Validaciones.noNulo;
+import static com.sistemainventario.productos.dominio.modelo.Validaciones.textoObligatorio;
+import static com.sistemainventario.productos.dominio.modelo.Validaciones.textoOpcional;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Producto del catálogo. El SKU es inmutable. {@code version} avanza en cada cambio y viaja en los eventos
+ * como {@code versionProducto}, para que los consumidores descarten los obsoletos.
+ */
+public record Producto(
+        UUID id,
+        String sku,
+        String nombre,
+        String descripcion,
+        Dinero precio,
+        String categoria,
+        boolean activo,
+        long version,
+        Instant creadoEn,
+        Instant actualizadoEn) {
+
+    public static final int SKU_MAXIMO = 64;
+    public static final int NOMBRE_MAXIMO = 200;
+    public static final int DESCRIPCION_MAXIMA = 5_000;
+    public static final int CATEGORIA_MAXIMA = 100;
+
+<span class="fc" id="L33">    public Producto {</span>
+<span class="fc" id="L34">        noNulo(id, &quot;id&quot;);</span>
+<span class="fc" id="L35">        sku = textoObligatorio(sku, &quot;sku&quot;, SKU_MAXIMO).strip();</span>
+<span class="fc" id="L36">        nombre = textoObligatorio(nombre, &quot;nombre&quot;, NOMBRE_MAXIMO).strip();</span>
+<span class="fc" id="L37">        textoOpcional(descripcion, &quot;descripcion&quot;, DESCRIPCION_MAXIMA);</span>
+<span class="fc" id="L38">        noNulo(precio, &quot;precio&quot;);</span>
+<span class="fc" id="L39">        categoria = textoObligatorio(categoria, &quot;categoria&quot;, CATEGORIA_MAXIMA).strip();</span>
+<span class="fc" id="L40">        noNegativo(version, &quot;version&quot;);</span>
+<span class="fc" id="L41">        noNulo(creadoEn, &quot;creadoEn&quot;);</span>
+<span class="fc" id="L42">        noNulo(actualizadoEn, &quot;actualizadoEn&quot;);</span>
+<span class="fc" id="L43">    }</span>
+
+    public static Producto nuevo(UUID id, String sku, String nombre, String descripcion, Dinero precio,
+            String categoria, Instant ahora) {
+<span class="fc" id="L47">        return new Producto(id, sku, nombre, descripcion, precio, categoria, true, 0, ahora, ahora);</span>
+    }
+
+    /** Devuelve {@code this} si nada cambia: sin versión nueva no hay evento ni historial innecesarios. */
+    public Producto actualizar(String nombre, String descripcion, Dinero precio, String categoria, Instant ahora) {
+<span class="fc" id="L52">        var nuevo = new Producto(id, sku, nombre, descripcion, precio, categoria, activo, version + 1, creadoEn, ahora);</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        boolean igual = nuevo.nombre.equals(this.nombre)</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">                &amp;&amp; Objects.equals(nuevo.descripcion, this.descripcion)</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">                &amp;&amp; nuevo.precio.equals(this.precio)</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">                &amp;&amp; nuevo.categoria.equals(this.categoria);</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        return igual ? this : nuevo;</span>
+    }
+
+    /** Eliminación lógica (ADR-0005). */
+    public Producto eliminar(Instant ahora) {
+<span class="fc" id="L62">        return new Producto(id, sku, nombre, descripcion, precio, categoria, false, version + 1, creadoEn, ahora);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

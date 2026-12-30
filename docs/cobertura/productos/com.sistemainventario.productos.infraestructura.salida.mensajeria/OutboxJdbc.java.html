@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OutboxJdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.mensajeria</a> &gt; <span class="el_source">OutboxJdbc.java</span></div><h1>OutboxJdbc.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.mensajeria;
+
+import com.sistemainventario.productos.aplicacion.puerto.salida.RegistroEventosSalientes;
+import com.sistemainventario.productos.dominio.evento.EventoProducto;
+import com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador.Jdbc;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Tabla {@code evento_saliente}. El orden por {@code secuencia} es correcto por producto: la fila del producto queda
+ * bloqueada antes de insertar el evento, así que dos eventos del mismo producto nunca se insertan a la vez.
+ */
+@ApplicationScoped
+public class OutboxJdbc implements RegistroEventosSalientes {
+
+    static final String TOPICO = &quot;productos.eventos&quot;;
+    /** Identificador arbitrario, pero fijo, del bloqueo asesor del publicador. */
+    private static final long BLOQUEO_PUBLICADOR = 7_301_002L;
+
+    /** Evento pendiente de publicar. */
+<span class="fc" id="L24">    public record Pendiente(long secuencia, UUID clave, String topico, String carga) {</span>
+    }
+
+    private final Jdbc jdbc;
+    private final SerializadorEventoProducto serializador;
+
+<span class="fc" id="L30">    public OutboxJdbc(Jdbc jdbc, SerializadorEventoProducto serializador) {</span>
+<span class="fc" id="L31">        this.jdbc = jdbc;</span>
+<span class="fc" id="L32">        this.serializador = serializador;</span>
+<span class="fc" id="L33">    }</span>
+
+    @Override
+    public void registrar(EventoProducto e) {
+<span class="fc" id="L37">        jdbc.actualizar(&quot;&quot;&quot;</span>
+                INSERT INTO evento_saliente (id, agregado_id, tipo, topico, carga, creado_en)
+                VALUES (?, ?, ?, ?, ?::jsonb, ?)
+                &quot;&quot;&quot;,
+<span class="fc" id="L41">                e.eventoId(), e.productoId(), SerializadorEventoProducto.tipo(e), TOPICO,</span>
+<span class="fc" id="L42">                serializador.serializar(e), e.ocurridoEn().atOffset(ZoneOffset.UTC));</span>
+<span class="fc" id="L43">    }</span>
+
+    /** Bloqueo de TRANSACCIÓN: se libera solo al terminar, aunque la conexión vuelva a un pool. */
+    boolean adquirirTurno() {
+<span class="fc" id="L47">        return jdbc.consultar(&quot;SELECT pg_try_advisory_xact_lock(?)&quot;, filas -&gt; {</span>
+<span class="fc" id="L48">            filas.next();</span>
+<span class="fc" id="L49">            return filas.getBoolean(1);</span>
+<span class="fc" id="L50">        }, BLOQUEO_PUBLICADOR);</span>
+    }
+
+    List&lt;Pendiente&gt; pendientes(int maximo) {
+<span class="fc" id="L54">        return jdbc.consultar(&quot;&quot;&quot;</span>
+                SELECT secuencia, agregado_id, topico, carga::text
+                  FROM evento_saliente
+                 WHERE publicado_en IS NULL
+                 ORDER BY secuencia
+                 LIMIT ?
+                &quot;&quot;&quot;,
+                filas -&gt; {
+<span class="fc" id="L62">                    List&lt;Pendiente&gt; lote = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">                    while (filas.next()) {</span>
+<span class="fc" id="L64">                        lote.add(new Pendiente(filas.getLong(1), filas.getObject(2, UUID.class),</span>
+<span class="fc" id="L65">                                filas.getString(3), filas.getString(4)));</span>
+                    }
+<span class="fc" id="L67">                    return lote;</span>
+                },
+<span class="fc" id="L69">                maximo);</span>
+    }
+
+    void marcarPublicado(long secuencia) {
+<span class="fc" id="L73">        jdbc.actualizar(&quot;UPDATE evento_saliente SET publicado_en = now() WHERE secuencia = ?&quot;, secuencia);</span>
+<span class="fc" id="L74">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

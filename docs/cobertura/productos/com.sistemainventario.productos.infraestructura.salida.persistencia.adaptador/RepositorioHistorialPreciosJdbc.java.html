@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RepositorioHistorialPreciosJdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador</a> &gt; <span class="el_source">RepositorioHistorialPreciosJdbc.java</span></div><h1>RepositorioHistorialPreciosJdbc.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador;
+
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioHistorialPrecios;
+import com.sistemainventario.productos.dominio.modelo.HistorialPrecio;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@ApplicationScoped
+public class RepositorioHistorialPreciosJdbc implements RepositorioHistorialPrecios {
+
+    private final Jdbc jdbc;
+
+<span class="fc" id="L17">    public RepositorioHistorialPreciosJdbc(Jdbc jdbc) {</span>
+<span class="fc" id="L18">        this.jdbc = jdbc;</span>
+<span class="fc" id="L19">    }</span>
+
+    @Override
+    public void guardar(HistorialPrecio h) {
+<span class="fc" id="L23">        jdbc.actualizar(&quot;&quot;&quot;</span>
+                INSERT INTO historial_precio (id, producto_id, precio, moneda, vigente_desde, modificado_por)
+                VALUES (?, ?, ?, ?, ?, ?)
+                &quot;&quot;&quot;,
+<span class="fc" id="L27">                h.id(), h.productoId(), h.precio().monto(), h.precio().moneda(),</span>
+<span class="fc" id="L28">                h.vigenteDesde().atOffset(ZoneOffset.UTC), h.modificadoPor());</span>
+<span class="fc" id="L29">    }</span>
+
+    @Override
+    public List&lt;HistorialPrecio&gt; listar(UUID productoId) {
+<span class="fc" id="L33">        return jdbc.consultar(&quot;&quot;&quot;</span>
+                SELECT id, producto_id, precio, moneda, vigente_desde, modificado_por
+                  FROM historial_precio
+                 WHERE producto_id = ?
+                 ORDER BY vigente_desde DESC, id DESC
+                &quot;&quot;&quot;,
+                filas -&gt; {
+<span class="fc" id="L40">                    List&lt;HistorialPrecio&gt; lista = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">                    while (filas.next()) {</span>
+<span class="fc" id="L42">                        lista.add(new HistorialPrecio(</span>
+<span class="fc" id="L43">                                filas.getObject(&quot;id&quot;, UUID.class),</span>
+<span class="fc" id="L44">                                filas.getObject(&quot;producto_id&quot;, UUID.class),</span>
+<span class="fc" id="L45">                                RepositorioProductosJdbc.dinero(filas),</span>
+<span class="fc" id="L46">                                filas.getObject(&quot;vigente_desde&quot;, OffsetDateTime.class).toInstant(),</span>
+<span class="fc" id="L47">                                filas.getString(&quot;modificado_por&quot;)));</span>
+                    }
+<span class="fc" id="L49">                    return lista;</span>
+                },
+                productoId);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

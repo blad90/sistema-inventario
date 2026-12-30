@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ErrorDePersistenciaException.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador</a> &gt; <span class="el_source">ErrorDePersistenciaException.java</span></div><h1>ErrorDePersistenciaException.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador;
+
+import java.sql.SQLException;
+
+/** Error de base de datos NO transitorio (restricción violada, SQL inválido...): reintentar no lo arregla. */
+public class ErrorDePersistenciaException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
+
+    private final String estadoSql;
+
+    public ErrorDePersistenciaException(SQLException causa) {
+<span class="fc" id="L13">        super(&quot;Error de persistencia (SQLSTATE &quot; + causa.getSQLState() + &quot;)&quot;, causa);</span>
+<span class="fc" id="L14">        this.estadoSql = causa.getSQLState();</span>
+<span class="fc" id="L15">    }</span>
+
+    public String estadoSql() {
+<span class="fc" id="L18">        return estadoSql;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

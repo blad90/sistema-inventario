@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ConsultarProductosCasoDeUso.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.aplicacion.casodeuso</a> &gt; <span class="el_source">ConsultarProductosCasoDeUso.java</span></div><h1>ConsultarProductosCasoDeUso.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.aplicacion.casodeuso;
+
+import com.sistemainventario.productos.aplicacion.puerto.entrada.ConsultarProductos;
+import com.sistemainventario.productos.aplicacion.puerto.salida.LectorProductos;
+import com.sistemainventario.productos.aplicacion.puerto.salida.ProveedorTasas;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioHistorialPrecios;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioProductos;
+import com.sistemainventario.productos.aplicacion.resultado.HistorialConsultado;
+import com.sistemainventario.productos.aplicacion.resultado.Pagina;
+import com.sistemainventario.productos.aplicacion.resultado.PrecioConsultado;
+import com.sistemainventario.productos.aplicacion.resultado.ProductoConsultado;
+import com.sistemainventario.productos.dominio.excepcion.ProductoNoEncontradoException;
+import com.sistemainventario.productos.dominio.excepcion.ValidacionException;
+import com.sistemainventario.productos.dominio.modelo.Dinero;
+import com.sistemainventario.productos.dominio.modelo.TablaTasas;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** Consultas con conversión de moneda opcional. La conversión se hace al responder: la caché guarda originales. */
+public final class ConsultarProductosCasoDeUso implements ConsultarProductos {
+
+    public static final int TAMANO_MAXIMO = 100;
+
+    private final LectorProductos lector;
+    private final RepositorioProductos productos;
+    private final RepositorioHistorialPrecios historial;
+    private final ProveedorTasas tasas;
+
+    public ConsultarProductosCasoDeUso(
+            LectorProductos lector,
+            RepositorioProductos productos,
+            RepositorioHistorialPrecios historial,
+<span class="fc" id="L36">            ProveedorTasas tasas) {</span>
+<span class="fc" id="L37">        this.lector = Objects.requireNonNull(lector);</span>
+<span class="fc" id="L38">        this.productos = Objects.requireNonNull(productos);</span>
+<span class="fc" id="L39">        this.historial = Objects.requireNonNull(historial);</span>
+<span class="fc" id="L40">        this.tasas = Objects.requireNonNull(tasas);</span>
+<span class="fc" id="L41">    }</span>
+
+    @Override
+    public Pagina&lt;ProductoConsultado&gt; listar(String categoria, String moneda, int pagina, int tamano) {
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (pagina &lt; 0) {</span>
+<span class="fc" id="L46">            throw new ValidacionException(&quot;'pagina' no puede ser negativa&quot;);</span>
+        }
+<span class="fc bfc" id="L48" title="All 4 branches covered.">        if (tamano &lt; 1 || tamano &gt; TAMANO_MAXIMO) {</span>
+<span class="fc" id="L49">            throw new ValidacionException(&quot;'tamano' debe estar entre 1 y &quot; + TAMANO_MAXIMO);</span>
+        }
+<span class="fc" id="L51">        var conversion = conversionA(moneda);</span>
+<span class="pc bpc" id="L52" title="1 of 4 branches missed.">        String filtro = categoria == null || categoria.isBlank() ? null : categoria.strip();</span>
+<span class="fc" id="L53">        var encontrados = lector.listar(filtro, pagina, tamano);</span>
+<span class="fc" id="L54">        var elementos = encontrados.elementos().stream()</span>
+<span class="fc" id="L55">                .map(p -&gt; new ProductoConsultado(p, conversion.apply(p.precio())))</span>
+<span class="fc" id="L56">                .toList();</span>
+<span class="fc" id="L57">        return new Pagina&lt;&gt;(elementos, pagina, tamano, encontrados.total());</span>
+    }
+
+    @Override
+    public ProductoConsultado obtener(UUID id, String moneda) {
+<span class="fc" id="L62">        var conversion = conversionA(moneda);</span>
+<span class="fc" id="L63">        var producto = lector.buscarActivo(id).orElseThrow(() -&gt; new ProductoNoEncontradoException(id));</span>
+<span class="fc" id="L64">        return new ProductoConsultado(producto, conversion.apply(producto.precio()));</span>
+    }
+
+    @Override
+    public List&lt;HistorialConsultado&gt; historialPrecios(UUID id, String moneda) {
+<span class="fc" id="L69">        var conversion = conversionA(moneda);</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        if (!productos.existe(id)) {</span>
+<span class="fc" id="L71">            throw new ProductoNoEncontradoException(id);</span>
+        }
+<span class="fc" id="L73">        return historial.listar(id).stream()</span>
+<span class="fc" id="L74">                .map(h -&gt; new HistorialConsultado(h, conversion.apply(h.precio())))</span>
+<span class="fc" id="L75">                .toList();</span>
+    }
+
+    /**
+     * Valida la moneda de inmediato, pero pide las tasas solo si algún precio las necesita, y una sola vez por
+     * consulta: así todos los precios de una respuesta usan la misma tabla.
+     */
+    private Function&lt;Dinero, PrecioConsultado&gt; conversionA(String moneda) {
+<span class="pc bpc" id="L83" title="1 of 4 branches missed.">        if (moneda == null || moneda.isBlank()) {</span>
+<span class="fc" id="L84">            return precio -&gt; new PrecioConsultado(precio, precio, null);</span>
+        }
+<span class="fc" id="L86">        String destino = Dinero.monedaValida(moneda.strip().toUpperCase(Locale.ROOT));</span>
+<span class="fc" id="L87">        TablaTasas[] tabla = new TablaTasas[1];</span>
+<span class="fc" id="L88">        return precio -&gt; {</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">            if (precio.moneda().equals(destino)) {</span>
+<span class="fc" id="L90">                return new PrecioConsultado(precio, precio, null);</span>
+            }
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            if (tabla[0] == null) {</span>
+<span class="fc" id="L93">                tabla[0] = tasas.obtener();</span>
+            }
+<span class="fc" id="L95">            return new PrecioConsultado(tabla[0].convertir(precio, destino), precio, tabla[0].actualizadaEn());</span>
+        };
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

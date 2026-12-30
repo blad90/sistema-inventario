@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RepositorioUsuariosJdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador</a> &gt; <span class="el_source">RepositorioUsuariosJdbc.java</span></div><h1>RepositorioUsuariosJdbc.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador;
+
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioUsuarios;
+import com.sistemainventario.productos.dominio.modelo.Rol;
+import com.sistemainventario.productos.dominio.modelo.Usuario;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Optional;
+import java.util.UUID;
+
+@ApplicationScoped
+public class RepositorioUsuariosJdbc implements RepositorioUsuarios {
+
+    private final Jdbc jdbc;
+
+<span class="fc" id="L15">    public RepositorioUsuariosJdbc(Jdbc jdbc) {</span>
+<span class="fc" id="L16">        this.jdbc = jdbc;</span>
+<span class="fc" id="L17">    }</span>
+
+    @Override
+    public Optional&lt;Usuario&gt; buscarPorNombre(String nombreUsuario) {
+<span class="fc" id="L21">        return jdbc.consultar(</span>
+                &quot;SELECT id, nombre_usuario, clave_hash, rol, activo FROM usuario WHERE nombre_usuario = ?&quot;,
+<span class="fc bfc" id="L23" title="All 2 branches covered.">                filas -&gt; filas.next()</span>
+<span class="fc" id="L24">                        ? Optional.of(new Usuario(</span>
+<span class="fc" id="L25">                                filas.getObject(&quot;id&quot;, UUID.class),</span>
+<span class="fc" id="L26">                                filas.getString(&quot;nombre_usuario&quot;),</span>
+<span class="fc" id="L27">                                filas.getString(&quot;clave_hash&quot;),</span>
+<span class="fc" id="L28">                                Rol.valueOf(filas.getString(&quot;rol&quot;)),</span>
+<span class="fc" id="L29">                                filas.getBoolean(&quot;activo&quot;)))</span>
+<span class="fc" id="L30">                        : Optional.empty(),</span>
+                nombreUsuario);
+    }
+
+    @Override
+    public void crearSiNoExiste(Usuario u) {
+<span class="fc" id="L36">        jdbc.actualizar(&quot;&quot;&quot;</span>
+                INSERT INTO usuario (id, nombre_usuario, clave_hash, rol, activo)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (nombre_usuario) DO NOTHING
+                &quot;&quot;&quot;,
+<span class="fc" id="L41">                u.id(), u.nombreUsuario(), u.claveHash(), u.rol().name(), u.activo());</span>
+<span class="fc" id="L42">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Jdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador</a> &gt; <span class="el_source">Jdbc.java</span></div><h1>Jdbc.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador;
+
+import com.sistemainventario.productos.aplicacion.puerto.salida.DependenciaNoDisponibleException;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.SQLRecoverableException;
+import java.sql.SQLTransientException;
+import javax.sql.DataSource;
+
+/**
+ * Acceso JDBC mínimo. Dentro de una transacción, el pool entrega siempre la conexión asociada a ella, de modo
+ * que &quot;cerrar&quot; la conexión aquí no confirma ni revierte nada.
+ */
+@ApplicationScoped
+public class Jdbc {
+
+    /** Lee el resultado completo de una consulta. */
+    @FunctionalInterface
+    public interface Lector&lt;T&gt; {
+        T leer(ResultSet filas) throws SQLException;
+    }
+
+    private final DataSource origen;
+
+<span class="fc" id="L27">    public Jdbc(DataSource origen) {</span>
+<span class="fc" id="L28">        this.origen = origen;</span>
+<span class="fc" id="L29">    }</span>
+
+    public &lt;T&gt; T consultar(String sql, Lector&lt;T&gt; lector, Object... parametros) {
+<span class="fc" id="L32">        try (var conexion = origen.getConnection();</span>
+<span class="fc" id="L33">                var sentencia = conexion.prepareStatement(sql)) {</span>
+<span class="fc" id="L34">            asignar(sentencia, parametros);</span>
+<span class="fc" id="L35">            try (var filas = sentencia.executeQuery()) {</span>
+<span class="fc" id="L36">                return lector.leer(filas);</span>
+            }
+<span class="nc" id="L38">        } catch (SQLException e) {</span>
+<span class="nc" id="L39">            throw traducir(e);</span>
+        }
+    }
+
+    /** Ejecuta una escritura y devuelve el número de filas afectadas. */
+    public int actualizar(String sql, Object... parametros) {
+<span class="fc" id="L45">        try (var conexion = origen.getConnection();</span>
+<span class="fc" id="L46">                var sentencia = conexion.prepareStatement(sql)) {</span>
+<span class="fc" id="L47">            asignar(sentencia, parametros);</span>
+<span class="fc" id="L48">            return sentencia.executeUpdate();</span>
+<span class="fc" id="L49">        } catch (SQLException e) {</span>
+<span class="fc" id="L50">            throw traducir(e);</span>
+        }
+    }
+
+    private static void asignar(PreparedStatement sentencia, Object... parametros) throws SQLException {
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        for (int i = 0; i &lt; parametros.length; i++) {</span>
+<span class="fc" id="L56">            sentencia.setObject(i + 1, parametros[i]);</span>
+        }
+<span class="fc" id="L58">    }</span>
+
+    static RuntimeException traducir(SQLException e) {
+<span class="pc bpc" id="L61" title="1 of 2 branches missed.">        return esTransitorio(e)</span>
+<span class="nc" id="L62">                ? new DependenciaNoDisponibleException(&quot;Base de datos no disponible temporalmente&quot;, e)</span>
+<span class="fc" id="L63">                : new ErrorDePersistenciaException(e);</span>
+    }
+
+    /**
+     * Clases SQLSTATE transitorias: 08 (conexión), 40 (serialización e interbloqueo), 53 (recursos agotados) y
+     * 57 (intervención del operador, p. ej. reinicio). Sin SQLSTATE, el fallo es del pool, no de la sentencia.
+     */
+    private static boolean esTransitorio(SQLException e) {
+<span class="pc bpc" id="L71" title="2 of 4 branches missed.">        if (e instanceof SQLTransientException || e instanceof SQLRecoverableException) {</span>
+<span class="nc" id="L72">            return true;</span>
+        }
+<span class="fc" id="L74">        String estado = e.getSQLState();</span>
+<span class="pc bpc" id="L75" title="3 of 6 branches missed.">        return estado == null || estado.startsWith(&quot;08&quot;) || estado.startsWith(&quot;40&quot;)</span>
+<span class="pc bpc" id="L76" title="2 of 4 branches missed.">                || estado.startsWith(&quot;53&quot;) || estado.startsWith(&quot;57&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

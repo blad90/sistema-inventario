@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RepositorioProductosJdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador</a> &gt; <span class="el_source">RepositorioProductosJdbc.java</span></div><h1>RepositorioProductosJdbc.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador;
+
+import com.sistemainventario.productos.aplicacion.puerto.salida.LectorProductos;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioProductos;
+import com.sistemainventario.productos.aplicacion.resultado.Pagina;
+import com.sistemainventario.productos.dominio.excepcion.SkuDuplicadoException;
+import com.sistemainventario.productos.dominio.modelo.Dinero;
+import com.sistemainventario.productos.dominio.modelo.Producto;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Sin anotación CDI: lo publica {@code Ensamblaje}, porque como lector va decorado con la caché. */
+public class RepositorioProductosJdbc implements RepositorioProductos, LectorProductos {
+
+    private static final String CLAVE_DUPLICADA = &quot;23505&quot;;
+    private static final String COLUMNAS =
+            &quot;id, sku, nombre, descripcion, precio, moneda, categoria, activo, version, creado_en, actualizado_en&quot;;
+
+    private final Jdbc jdbc;
+
+<span class="fc" id="L27">    public RepositorioProductosJdbc(Jdbc jdbc) {</span>
+<span class="fc" id="L28">        this.jdbc = jdbc;</span>
+<span class="fc" id="L29">    }</span>
+
+    @Override
+    public void crear(Producto p) {
+        try {
+<span class="fc" id="L34">            jdbc.actualizar(&quot;INSERT INTO producto (&quot; + COLUMNAS + &quot;) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)&quot;,</span>
+<span class="fc" id="L35">                    p.id(), p.sku(), p.nombre(), p.descripcion(), p.precio().monto(), p.precio().moneda(),</span>
+<span class="fc" id="L36">                    p.categoria(), p.activo(), p.version(), p.creadoEn().atOffset(ZoneOffset.UTC),</span>
+<span class="fc" id="L37">                    p.actualizadoEn().atOffset(ZoneOffset.UTC));</span>
+<span class="fc" id="L38">        } catch (ErrorDePersistenciaException e) {</span>
+<span class="pc bpc" id="L39" title="1 of 2 branches missed.">            if (CLAVE_DUPLICADA.equals(e.estadoSql())) {</span>
+<span class="fc" id="L40">                throw new SkuDuplicadoException(p.sku());</span>
+            }
+<span class="nc" id="L42">            throw e;</span>
+<span class="fc" id="L43">        }</span>
+<span class="fc" id="L44">    }</span>
+
+    @Override
+    public Optional&lt;Producto&gt; buscarActivoParaModificar(UUID id) {
+<span class="fc" id="L48">        return uno(&quot;SELECT &quot; + COLUMNAS + &quot; FROM producto WHERE id = ? AND activo FOR UPDATE&quot;, id);</span>
+    }
+
+    @Override
+    public void actualizar(Producto p) {
+<span class="fc" id="L53">        jdbc.actualizar(&quot;&quot;&quot;</span>
+                UPDATE producto
+                   SET nombre = ?, descripcion = ?, precio = ?, moneda = ?, categoria = ?, activo = ?, version = ?,
+                       actualizado_en = ?
+                 WHERE id = ?
+                &quot;&quot;&quot;,
+<span class="fc" id="L59">                p.nombre(), p.descripcion(), p.precio().monto(), p.precio().moneda(), p.categoria(), p.activo(),</span>
+<span class="fc" id="L60">                p.version(), p.actualizadoEn().atOffset(ZoneOffset.UTC), p.id());</span>
+<span class="fc" id="L61">    }</span>
+
+    @Override
+    public boolean existe(UUID id) {
+<span class="fc" id="L65">        return jdbc.consultar(&quot;SELECT 1 FROM producto WHERE id = ?&quot;, ResultSet::next, id);</span>
+    }
+
+    @Override
+    public Optional&lt;Producto&gt; buscarActivo(UUID id) {
+<span class="fc" id="L70">        return uno(&quot;SELECT &quot; + COLUMNAS + &quot; FROM producto WHERE id = ? AND activo&quot;, id);</span>
+    }
+
+    @Override
+    public Pagina&lt;Producto&gt; listar(String categoria, int pagina, int tamano) {
+<span class="fc" id="L75">        String filtro = &quot; FROM producto WHERE activo&quot;;</span>
+<span class="fc" id="L76">        List&lt;Object&gt; parametros = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (categoria != null) {</span>
+<span class="fc" id="L78">            filtro += &quot; AND lower(categoria) = lower(?)&quot;;</span>
+<span class="fc" id="L79">            parametros.add(categoria);</span>
+        }
+<span class="fc" id="L81">        long total = jdbc.consultar(&quot;SELECT count(*)&quot; + filtro, filas -&gt; {</span>
+<span class="fc" id="L82">            filas.next();</span>
+<span class="fc" id="L83">            return filas.getLong(1);</span>
+<span class="fc" id="L84">        }, parametros.toArray());</span>
+<span class="fc" id="L85">        parametros.add(tamano);</span>
+<span class="fc" id="L86">        parametros.add((long) pagina * tamano);</span>
+<span class="fc" id="L87">        List&lt;Producto&gt; elementos = jdbc.consultar(</span>
+                &quot;SELECT &quot; + COLUMNAS + filtro + &quot; ORDER BY lower(nombre), id LIMIT ? OFFSET ?&quot;,
+                filas -&gt; {
+<span class="fc" id="L90">                    List&lt;Producto&gt; lista = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">                    while (filas.next()) {</span>
+<span class="fc" id="L92">                        lista.add(leer(filas));</span>
+                    }
+<span class="fc" id="L94">                    return lista;</span>
+                },
+<span class="fc" id="L96">                parametros.toArray());</span>
+<span class="fc" id="L97">        return new Pagina&lt;&gt;(elementos, pagina, tamano, total);</span>
+    }
+
+    private Optional&lt;Producto&gt; uno(String sql, UUID id) {
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        return jdbc.consultar(sql, filas -&gt; filas.next() ? Optional.of(leer(filas)) : Optional.empty(), id);</span>
+    }
+
+    private static Producto leer(ResultSet f) throws SQLException {
+<span class="fc" id="L105">        return new Producto(</span>
+<span class="fc" id="L106">                f.getObject(&quot;id&quot;, UUID.class),</span>
+<span class="fc" id="L107">                f.getString(&quot;sku&quot;),</span>
+<span class="fc" id="L108">                f.getString(&quot;nombre&quot;),</span>
+<span class="fc" id="L109">                f.getString(&quot;descripcion&quot;),</span>
+<span class="fc" id="L110">                dinero(f),</span>
+<span class="fc" id="L111">                f.getString(&quot;categoria&quot;),</span>
+<span class="fc" id="L112">                f.getBoolean(&quot;activo&quot;),</span>
+<span class="fc" id="L113">                f.getLong(&quot;version&quot;),</span>
+<span class="fc" id="L114">                f.getObject(&quot;creado_en&quot;, OffsetDateTime.class).toInstant(),</span>
+<span class="fc" id="L115">                f.getObject(&quot;actualizado_en&quot;, OffsetDateTime.class).toInstant());</span>
+    }
+
+    static Dinero dinero(ResultSet f) throws SQLException {
+<span class="fc" id="L119">        return new Dinero(f.getBigDecimal(&quot;precio&quot;), f.getString(&quot;moneda&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Dinero.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.dominio.modelo</a> &gt; <span class="el_source">Dinero.java</span></div><h1>Dinero.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.dominio.modelo;
+
+import com.sistemainventario.productos.dominio.excepcion.ValidacionException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Currency;
+
+/**
+ * Monto en una moneda ISO 4217. La escala es siempre la de la moneda (2 en USD, 0 en JPY), así que dos montos
+ * iguales son iguales también según {@code equals}.
+ */
+public record Dinero(BigDecimal monto, String moneda) {
+
+    /** Enteros que admite la columna NUMERIC(19,4). */
+    private static final int ENTEROS_MAXIMOS = 15;
+    private static final int DECIMALES_MAXIMOS = 4;
+
+<span class="fc" id="L18">    public Dinero {</span>
+<span class="fc" id="L19">        Validaciones.noNulo(monto, &quot;precio&quot;);</span>
+<span class="fc" id="L20">        int decimales = decimalesDe(moneda);</span>
+        // Los límites se comprueban antes de cambiar la escala: 1e999999999 agotaría la memoria al expandirse.
+<span class="fc bfc" id="L22" title="All 2 branches covered.">        if (monto.signum() &lt; 0) {</span>
+<span class="fc" id="L23">            throw new ValidacionException(&quot;'precio' no puede ser negativo&quot;);</span>
+        }
+<span class="fc bfc" id="L25" title="All 4 branches covered.">        if ((long) monto.precision() - monto.scale() &gt; ENTEROS_MAXIMOS || monto.scale() &gt; 100) {</span>
+<span class="fc" id="L26">            throw new ValidacionException(&quot;'precio' está fuera del rango admitido&quot;);</span>
+        }
+        try {
+<span class="fc" id="L29">            monto = monto.setScale(decimales, RoundingMode.UNNECESSARY);</span>
+<span class="fc" id="L30">        } catch (ArithmeticException e) {</span>
+<span class="fc" id="L31">            throw new ValidacionException(&quot;'precio' admite como máximo %d decimales en %s&quot;.formatted(decimales, moneda));</span>
+<span class="fc" id="L32">        }</span>
+<span class="fc" id="L33">    }</span>
+
+    /** Crea un monto redondeando (HALF_UP) a los decimales de la moneda. Solo para resultados de cálculo. */
+    public static Dinero redondeado(BigDecimal monto, String moneda) {
+<span class="fc" id="L37">        return new Dinero(monto.setScale(decimalesDe(moneda), RoundingMode.HALF_UP), moneda);</span>
+    }
+
+    /** Comprueba que el código sea ISO 4217 y se use para precios (descarta oro, fondos, códigos de prueba...). */
+    public static String monedaValida(String codigo) {
+<span class="fc" id="L42">        decimalesDe(codigo);</span>
+<span class="fc" id="L43">        return codigo;</span>
+    }
+
+    private static int decimalesDe(String codigo) {
+<span class="fc" id="L47">        Validaciones.noNulo(codigo, &quot;moneda&quot;);</span>
+        try {
+<span class="fc" id="L49">            int decimales = Currency.getInstance(codigo).getDefaultFractionDigits();</span>
+<span class="pc bpc" id="L50" title="1 of 4 branches missed.">            if (decimales &gt;= 0 &amp;&amp; decimales &lt;= DECIMALES_MAXIMOS) {</span>
+<span class="fc" id="L51">                return decimales;</span>
+            }
+<span class="fc" id="L53">        } catch (IllegalArgumentException e) {</span>
+            // código inexistente: se informa abajo
+<span class="fc" id="L55">        }</span>
+<span class="fc" id="L56">        throw new ValidacionException(&quot;'moneda' debe ser un código ISO 4217 válido (por ejemplo, USD o DOP)&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

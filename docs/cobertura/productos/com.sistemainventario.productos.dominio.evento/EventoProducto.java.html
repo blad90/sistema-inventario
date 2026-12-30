@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EventoProducto.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.dominio.evento</a> &gt; <span class="el_source">EventoProducto.java</span></div><h1>EventoProducto.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.dominio.evento;
+
+import com.sistemainventario.productos.dominio.modelo.Producto;
+import java.time.Instant;
+import java.util.UUID;
+
+/** Cambio en el catálogo. No lleva el precio: Inventario no lo necesita (ver {@code contratos/README.md}). */
+<span class="fc" id="L8">public record EventoProducto(</span>
+        UUID eventoId,
+        TipoEventoProducto tipo,
+        Instant ocurridoEn,
+        UUID productoId,
+        long versionProducto,
+        String sku,
+        String nombre,
+        String categoria) {
+
+    public static EventoProducto de(TipoEventoProducto tipo, Producto p, UUID eventoId) {
+<span class="fc" id="L19">        return new EventoProducto(</span>
+<span class="fc" id="L20">                eventoId, tipo, p.actualizadoEn(), p.id(), p.version(), p.sku(), p.nombre(), p.categoria());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RecursoProductos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.entrada.rest</a> &gt; <span class="el_source">RecursoProductos.java</span></div><h1>RecursoProductos.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.entrada.rest;
+
+import com.sistemainventario.productos.aplicacion.puerto.entrada.ConsultarProductos;
+import com.sistemainventario.productos.aplicacion.puerto.entrada.GestionarProductos;
+import com.sistemainventario.productos.dominio.excepcion.ValidacionException;
+import com.sistemainventario.productos.infraestructura.configuracion.ConfiguracionTasas;
+import com.sistemainventario.productos.infraestructura.entrada.rest.dto.RespuestaHistorialPrecio;
+import com.sistemainventario.productos.infraestructura.entrada.rest.dto.RespuestaProducto;
+import com.sistemainventario.productos.infraestructura.entrada.rest.dto.RespuestaProductos;
+import com.sistemainventario.productos.infraestructura.entrada.rest.dto.SolicitudActualizarProducto;
+import com.sistemainventario.productos.infraestructura.entrada.rest.dto.SolicitudCrearProducto;
+import com.sistemainventario.productos.infraestructura.seguridad.Roles;
+import io.smallrye.common.annotation.Blocking;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+@Path(&quot;/api/productos&quot;)
+@Produces(MediaType.APPLICATION_JSON)
+@Blocking
+public class RecursoProductos {
+
+    private final GestionarProductos gestionar;
+    private final ConsultarProductos consultar;
+    private final ConfiguracionTasas configuracion;
+
+    public RecursoProductos(
+<span class="nc" id="L43">            GestionarProductos gestionar, ConsultarProductos consultar, ConfiguracionTasas configuracion) {</span>
+<span class="nc" id="L44">        this.gestionar = gestionar;</span>
+<span class="nc" id="L45">        this.consultar = consultar;</span>
+<span class="nc" id="L46">        this.configuracion = configuracion;</span>
+<span class="nc" id="L47">    }</span>
+
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.ADMIN)
+    public Response crear(SolicitudCrearProducto solicitud, @Context SecurityContext seguridad) {
+<span class="nc" id="L53">        var comando = obligatorio(solicitud).aComando(configuracion.monedaBase(), usuario(seguridad));</span>
+<span class="nc" id="L54">        var producto = gestionar.crear(comando);</span>
+<span class="nc" id="L55">        return Response.created(URI.create(&quot;/api/productos/&quot; + producto.id()))</span>
+<span class="nc" id="L56">                .entity(RespuestaProducto.de(producto))</span>
+<span class="nc" id="L57">                .build();</span>
+    }
+
+    @GET
+    @RolesAllowed({Roles.ADMIN, Roles.USUARIO})
+    public RespuestaProductos listar(
+            @QueryParam(&quot;categoria&quot;) String categoria,
+            @QueryParam(&quot;moneda&quot;) String moneda,
+            @QueryParam(&quot;pagina&quot;) @DefaultValue(&quot;0&quot;) int pagina,
+            @QueryParam(&quot;tamano&quot;) @DefaultValue(&quot;20&quot;) int tamano) {
+<span class="nc" id="L67">        return RespuestaProductos.de(consultar.listar(categoria, moneda, pagina, tamano));</span>
+    }
+
+    @GET
+    @Path(&quot;/{id}&quot;)
+    @RolesAllowed({Roles.ADMIN, Roles.USUARIO})
+    public RespuestaProducto obtener(@PathParam(&quot;id&quot;) UUID id, @QueryParam(&quot;moneda&quot;) String moneda) {
+<span class="nc" id="L74">        return RespuestaProducto.de(consultar.obtener(id, moneda));</span>
+    }
+
+    @PUT
+    @Path(&quot;/{id}&quot;)
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RolesAllowed(Roles.ADMIN)
+    public RespuestaProducto actualizar(
+            @PathParam(&quot;id&quot;) UUID id, SolicitudActualizarProducto solicitud, @Context SecurityContext seguridad) {
+<span class="nc" id="L83">        return RespuestaProducto.de(gestionar.actualizar(obligatorio(solicitud).aComando(id, usuario(seguridad))));</span>
+    }
+
+    @DELETE
+    @Path(&quot;/{id}&quot;)
+    @RolesAllowed(Roles.ADMIN)
+    public void eliminar(@PathParam(&quot;id&quot;) UUID id) {
+<span class="nc" id="L90">        gestionar.eliminar(id);</span>
+<span class="nc" id="L91">    }</span>
+
+    @GET
+    @Path(&quot;/{id}/historial-precios&quot;)
+    @RolesAllowed({Roles.ADMIN, Roles.USUARIO})
+    public List&lt;RespuestaHistorialPrecio&gt; historialPrecios(
+            @PathParam(&quot;id&quot;) UUID id, @QueryParam(&quot;moneda&quot;) String moneda) {
+<span class="nc" id="L98">        return consultar.historialPrecios(id, moneda).stream().map(RespuestaHistorialPrecio::de).toList();</span>
+    }
+
+    private static &lt;T&gt; T obligatorio(T cuerpo) {
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (cuerpo == null) {</span>
+<span class="nc" id="L103">            throw new ValidacionException(&quot;El cuerpo de la petición es obligatorio&quot;);</span>
+        }
+<span class="nc" id="L105">        return cuerpo;</span>
+    }
+
+    private static String usuario(SecurityContext seguridad) {
+<span class="nc" id="L109">        return seguridad.getUserPrincipal().getName();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

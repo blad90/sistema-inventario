@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Ensamblaje.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.configuracion</a> &gt; <span class="el_source">Ensamblaje.java</span></div><h1>Ensamblaje.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.configuracion;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sistemainventario.productos.aplicacion.casodeuso.ConsultarProductosCasoDeUso;
+import com.sistemainventario.productos.aplicacion.casodeuso.GestionarProductosCasoDeUso;
+import com.sistemainventario.productos.aplicacion.casodeuso.IniciarSesionCasoDeUso;
+import com.sistemainventario.productos.aplicacion.casodeuso.SembrarUsuariosCasoDeUso;
+import com.sistemainventario.productos.aplicacion.puerto.entrada.ConsultarProductos;
+import com.sistemainventario.productos.aplicacion.puerto.entrada.GestionarProductos;
+import com.sistemainventario.productos.aplicacion.puerto.entrada.IniciarSesion;
+import com.sistemainventario.productos.aplicacion.puerto.entrada.SembrarUsuarios;
+import com.sistemainventario.productos.aplicacion.puerto.salida.CifradorClaves;
+import com.sistemainventario.productos.aplicacion.puerto.salida.EmisorTokens;
+import com.sistemainventario.productos.aplicacion.puerto.salida.ProveedorTasas;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RegistroEventosSalientes;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioHistorialPrecios;
+import com.sistemainventario.productos.aplicacion.puerto.salida.RepositorioUsuarios;
+import com.sistemainventario.productos.aplicacion.puerto.salida.Transaccion;
+import com.sistemainventario.productos.dominio.modelo.Dinero;
+import com.sistemainventario.productos.infraestructura.salida.cache.AlmacenCache;
+import com.sistemainventario.productos.infraestructura.salida.cache.LectorProductosConCache;
+import com.sistemainventario.productos.infraestructura.salida.mensajeria.EnviadorEventos;
+import com.sistemainventario.productos.infraestructura.salida.mensajeria.OutboxJdbc;
+import com.sistemainventario.productos.infraestructura.salida.mensajeria.PublicadorOutbox;
+import com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador.Jdbc;
+import com.sistemainventario.productos.infraestructura.salida.persistencia.adaptador.RepositorioProductosJdbc;
+import com.sistemainventario.productos.infraestructura.salida.tasas.ClienteTasasHttp;
+import com.sistemainventario.productos.infraestructura.salida.tasas.ProveedorTasasConCache;
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Singleton;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.UUID;
+
+/** Raíz de composición: único lugar que conoce a la vez los casos de uso y sus adaptadores. */
+<span class="nc" id="L36">public class Ensamblaje {</span>
+
+    /** PostgreSQL guarda microsegundos: con esta precisión, lo que se devuelve coincide con lo que se almacena. */
+<span class="nc" id="L39">    private static final Clock RELOJ = Clock.tick(Clock.systemUTC(), Duration.ofNanos(1_000));</span>
+
+    @Produces
+    @Singleton
+    LectorProductosConCache lectorProductos(
+            Jdbc jdbc, AlmacenCache almacen, ObjectMapper json, ConfiguracionCache configuracion) {
+<span class="nc" id="L45">        return new LectorProductosConCache(</span>
+<span class="nc" id="L46">                new RepositorioProductosJdbc(jdbc), almacen, json, configuracion.ttlProductos());</span>
+    }
+
+    @Produces
+    @Singleton
+    GestionarProductos gestionarProductos(
+            Jdbc jdbc,
+            RepositorioHistorialPrecios historial,
+            RegistroEventosSalientes eventos,
+            LectorProductosConCache cache,
+            Transaccion transaccion) {
+<span class="nc" id="L57">        return new GestionarProductosCasoDeUso(</span>
+                new RepositorioProductosJdbc(jdbc), historial, eventos, cache, transaccion, UUID::randomUUID, RELOJ);
+    }
+
+    @Produces
+    @Singleton
+    ConsultarProductos consultarProductos(
+            LectorProductosConCache lector, Jdbc jdbc, RepositorioHistorialPrecios historial, ProveedorTasas tasas) {
+<span class="nc" id="L65">        return new ConsultarProductosCasoDeUso(lector, new RepositorioProductosJdbc(jdbc), historial, tasas);</span>
+    }
+
+    @Produces
+    @Singleton
+    ProveedorTasas proveedorTasas(AlmacenCache almacen, ObjectMapper json, ConfiguracionTasas c) {
+<span class="nc" id="L71">        String base = Dinero.monedaValida(c.monedaBase());</span>
+<span class="nc" id="L72">        return new ProveedorTasasConCache(</span>
+<span class="nc" id="L73">                new ClienteTasasHttp(json, c.url(), base, c.timeout()),</span>
+<span class="nc" id="L74">                almacen, json, base, c.vigencia(), c.antiguedadMaxima(), c.pausaTrasFallo(), RELOJ);</span>
+    }
+
+    @Produces
+    @Singleton
+    IniciarSesion iniciarSesion(RepositorioUsuarios usuarios, CifradorClaves cifrador, EmisorTokens emisor) {
+<span class="nc" id="L80">        return new IniciarSesionCasoDeUso(usuarios, cifrador, emisor);</span>
+    }
+
+    @Produces
+    @Singleton
+    SembrarUsuarios sembrarUsuarios(RepositorioUsuarios usuarios, CifradorClaves cifrador) {
+<span class="nc" id="L86">        return new SembrarUsuariosCasoDeUso(usuarios, cifrador, UUID::randomUUID);</span>
+    }
+
+    @Produces
+    @Singleton
+    PublicadorOutbox publicadorOutbox(
+            OutboxJdbc outbox, EnviadorEventos enviador, Transaccion transaccion, ConfiguracionOutbox configuracion) {
+<span class="nc" id="L93">        return new PublicadorOutbox(outbox, enviador, transaccion, configuracion.tamanoLote());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

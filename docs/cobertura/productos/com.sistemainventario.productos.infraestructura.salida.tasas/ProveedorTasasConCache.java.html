@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProveedorTasasConCache.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.tasas</a> &gt; <span class="el_source">ProveedorTasasConCache.java</span></div><h1>ProveedorTasasConCache.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.tasas;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sistemainventario.productos.aplicacion.puerto.salida.DependenciaNoDisponibleException;
+import com.sistemainventario.productos.aplicacion.puerto.salida.ProveedorTasas;
+import com.sistemainventario.productos.dominio.modelo.TablaTasas;
+import com.sistemainventario.productos.infraestructura.salida.cache.AlmacenCache;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Caché de tasas con respaldo. Una tabla se usa sin consultar al proveedor durante su {@code vigencia}; si el
+ * proveedor falla, se sigue usando la última conocida hasta {@code antiguedadMaxima}. Tras un fallo se deja de
+ * insistir durante {@code pausaTrasFallo}, para que las consultas no esperen el timeout una y otra vez.
+ * &lt;p&gt;
+ * La copia en memoria permite funcionar sin Redis; Redis la comparte entre instancias y sobrevive a reinicios.
+ */
+public final class ProveedorTasasConCache implements ProveedorTasas {
+
+<span class="fc" id="L26">    private static final System.Logger LOG = System.getLogger(ProveedorTasasConCache.class.getName());</span>
+
+<span class="fc" id="L28">    private record Entrada(TablaTasas tabla, Instant obtenidaEn) {</span>
+    }
+
+    /** Formato en Redis. */
+<span class="fc" id="L32">    record Guardada(String base, Map&lt;String, String&gt; tasas, String actualizadaEn, String obtenidaEn) {</span>
+    }
+
+    private final ProveedorTasas origen;
+    private final AlmacenCache almacen;
+    private final ObjectMapper json;
+    private final String clave;
+    private final Duration vigencia;
+    private final Duration antiguedadMaxima;
+    private final Duration pausaTrasFallo;
+    private final Clock reloj;
+
+    private volatile Entrada enMemoria;
+<span class="fc" id="L45">    private Instant noInsistirHasta = Instant.MIN;</span>
+
+    public ProveedorTasasConCache(
+            ProveedorTasas origen,
+            AlmacenCache almacen,
+            ObjectMapper json,
+            String base,
+            Duration vigencia,
+            Duration antiguedadMaxima,
+            Duration pausaTrasFallo,
+<span class="fc" id="L55">            Clock reloj) {</span>
+<span class="fc" id="L56">        this.origen = origen;</span>
+<span class="fc" id="L57">        this.almacen = almacen;</span>
+<span class="fc" id="L58">        this.json = json;</span>
+<span class="fc" id="L59">        this.clave = &quot;tasas:&quot; + base;</span>
+<span class="fc" id="L60">        this.vigencia = vigencia;</span>
+<span class="fc" id="L61">        this.antiguedadMaxima = antiguedadMaxima;</span>
+<span class="fc" id="L62">        this.pausaTrasFallo = pausaTrasFallo;</span>
+<span class="fc" id="L63">        this.reloj = reloj;</span>
+<span class="fc" id="L64">    }</span>
+
+    @Override
+    public TablaTasas obtener() {
+<span class="fc" id="L68">        Entrada actual = enMemoria;</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        return dentroDe(actual, vigencia) ? actual.tabla() : renovar();</span>
+    }
+
+    /** Sincronizado: al vencer la tabla, una sola petición consulta al proveedor y las demás la reutilizan. */
+    private synchronized TablaTasas renovar() {
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (dentroDe(enMemoria, vigencia)) {</span>
+<span class="fc" id="L75">            return enMemoria.tabla(); // otro hilo la renovó mientras este esperaba</span>
+        }
+<span class="fc" id="L77">        leerAlmacen()</span>
+<span class="pc bpc" id="L78" title="1 of 4 branches missed.">                .filter(e -&gt; enMemoria == null || e.obtenidaEn().isAfter(enMemoria.obtenidaEn()))</span>
+<span class="fc" id="L79">                .ifPresent(e -&gt; enMemoria = e);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (dentroDe(enMemoria, vigencia)) {</span>
+<span class="fc" id="L81">            return enMemoria.tabla();</span>
+        }
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (!reloj.instant().isBefore(noInsistirHasta)) {</span>
+            try {
+<span class="fc" id="L85">                enMemoria = new Entrada(origen.obtener(), reloj.instant());</span>
+<span class="fc" id="L86">                guardar(enMemoria);</span>
+<span class="fc" id="L87">                return enMemoria.tabla();</span>
+<span class="fc" id="L88">            } catch (DependenciaNoDisponibleException e) {</span>
+<span class="fc" id="L89">                noInsistirHasta = reloj.instant().plus(pausaTrasFallo);</span>
+<span class="fc" id="L90">                LOG.log(System.Logger.Level.WARNING, &quot;No se pudieron renovar las tasas de cambio&quot;, e);</span>
+            }
+        }
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        if (dentroDe(enMemoria, antiguedadMaxima)) {</span>
+<span class="fc" id="L94">            return enMemoria.tabla();</span>
+        }
+<span class="fc" id="L96">        throw new DependenciaNoDisponibleException(&quot;No hay tasas de cambio disponibles&quot;, null);</span>
+    }
+
+    private boolean dentroDe(Entrada e, Duration limite) {
+<span class="fc bfc" id="L100" title="All 4 branches covered.">        return e != null &amp;&amp; reloj.instant().isBefore(e.obtenidaEn().plus(limite));</span>
+    }
+
+    private Optional&lt;Entrada&gt; leerAlmacen() {
+        try {
+<span class="fc" id="L105">            return almacen.leer(clave).map(this::interpretar);</span>
+<span class="fc" id="L106">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L107">            LOG.log(System.Logger.Level.WARNING, &quot;Caché de tasas no disponible al leer&quot;, e);</span>
+<span class="fc" id="L108">            return Optional.empty();</span>
+        }
+    }
+
+    private Entrada interpretar(String texto) {
+        try {
+<span class="fc" id="L114">            Guardada g = json.readValue(texto, Guardada.class);</span>
+<span class="fc" id="L115">            Map&lt;String, BigDecimal&gt; tasas = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L116">            g.tasas().forEach((moneda, tasa) -&gt; tasas.put(moneda, new BigDecimal(tasa)));</span>
+<span class="fc" id="L117">            return new Entrada(new TablaTasas(g.base(), tasas, Instant.parse(g.actualizadaEn())),</span>
+<span class="fc" id="L118">                    Instant.parse(g.obtenidaEn()));</span>
+<span class="fc" id="L119">        } catch (JsonProcessingException e) {</span>
+<span class="fc" id="L120">            throw new IllegalStateException(&quot;Entrada de caché ilegible&quot;, e);</span>
+        }
+    }
+
+    private void guardar(Entrada e) {
+        try {
+<span class="fc" id="L126">            Map&lt;String, String&gt; tasas = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L127">            e.tabla().tasas().forEach((moneda, tasa) -&gt; tasas.put(moneda, tasa.toPlainString()));</span>
+<span class="fc" id="L128">            almacen.guardar(clave, json.writeValueAsString(new Guardada(e.tabla().base(), tasas,</span>
+<span class="fc" id="L129">                    e.tabla().actualizadaEn().toString(), e.obtenidaEn().toString())), antiguedadMaxima);</span>
+<span class="fc" id="L130">        } catch (JsonProcessingException | RuntimeException ex) {</span>
+<span class="fc" id="L131">            LOG.log(System.Logger.Level.WARNING, &quot;Caché de tasas no disponible al guardar&quot;, ex);</span>
+<span class="fc" id="L132">        }</span>
+<span class="fc" id="L133">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

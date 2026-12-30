@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClienteTasasHttp.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Servicio de Productos</a> &gt; <a href="index.source.html" class="el_package">com.sistemainventario.productos.infraestructura.salida.tasas</a> &gt; <span class="el_source">ClienteTasasHttp.java</span></div><h1>ClienteTasasHttp.java</h1><pre class="source lang-java linenums">package com.sistemainventario.productos.infraestructura.salida.tasas;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sistemainventario.productos.aplicacion.puerto.salida.DependenciaNoDisponibleException;
+import com.sistemainventario.productos.aplicacion.puerto.salida.ProveedorTasas;
+import com.sistemainventario.productos.dominio.modelo.TablaTasas;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Cliente de exchangerate-api.com. Admite el endpoint abierto ({@code rates}) y el que usa clave
+ * ({@code conversion_rates}): solo cambia la URL base. Los mensajes de error no incluyen la URL, que puede
+ * contener la clave.
+ */
+public final class ClienteTasasHttp implements ProveedorTasas {
+
+    private static final int INTENTOS = 2;
+
+    private final HttpClient http;
+    private final ObjectMapper json;
+    private final URI direccion;
+    private final String base;
+    private final Duration limite;
+
+<span class="fc" id="L36">    public ClienteTasasHttp(ObjectMapper json, String url, String base, Duration limite) {</span>
+<span class="fc" id="L37">        this.http = HttpClient.newBuilder().connectTimeout(limite).build();</span>
+<span class="fc" id="L38">        this.json = json.copy().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);</span>
+<span class="fc" id="L39">        this.direccion = URI.create(url.replaceAll(&quot;/+$&quot;, &quot;&quot;) + &quot;/latest/&quot; + base);</span>
+<span class="fc" id="L40">        this.base = base;</span>
+<span class="fc" id="L41">        this.limite = limite;</span>
+<span class="fc" id="L42">    }</span>
+
+    @Override
+    public TablaTasas obtener() {
+<span class="fc" id="L46">        IOException ultimo = null;</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        for (int i = 0; i &lt; INTENTOS; i++) {</span>
+            try {
+<span class="fc" id="L49">                return pedir();</span>
+<span class="fc" id="L50">            } catch (IOException e) {</span>
+<span class="fc" id="L51">                ultimo = e;</span>
+<span class="nc" id="L52">            } catch (InterruptedException e) {</span>
+<span class="nc" id="L53">                Thread.currentThread().interrupt();</span>
+<span class="nc" id="L54">                throw new DependenciaNoDisponibleException(&quot;Consulta de tasas interrumpida&quot;, e);</span>
+<span class="fc" id="L55">            }</span>
+        }
+<span class="fc" id="L57">        throw new DependenciaNoDisponibleException(&quot;El proveedor de tasas de cambio no respondió&quot;, ultimo);</span>
+    }
+
+    private TablaTasas pedir() throws IOException, InterruptedException {
+<span class="fc" id="L61">        var peticion = HttpRequest.newBuilder(direccion).timeout(limite).header(&quot;Accept&quot;, &quot;application/json&quot;).build();</span>
+<span class="fc" id="L62">        var respuesta = http.send(peticion, HttpResponse.BodyHandlers.ofString());</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        if (respuesta.statusCode() != 200) {</span>
+<span class="fc" id="L64">            throw new IOException(&quot;estado HTTP &quot; + respuesta.statusCode());</span>
+        }
+<span class="fc" id="L66">        return interpretar(respuesta.body());</span>
+    }
+
+    private TablaTasas interpretar(String cuerpo) throws IOException {
+        JsonNode raiz;
+        try {
+<span class="fc" id="L72">            raiz = json.readTree(cuerpo);</span>
+<span class="fc" id="L73">        } catch (JsonProcessingException e) {</span>
+<span class="fc" id="L74">            throw new IOException(&quot;respuesta que no es JSON&quot;, e);</span>
+<span class="fc" id="L75">        }</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        JsonNode tasas = raiz.has(&quot;rates&quot;) ? raiz.path(&quot;rates&quot;) : raiz.path(&quot;conversion_rates&quot;);</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (!&quot;success&quot;.equals(raiz.path(&quot;result&quot;).asText())</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">                || !base.equals(raiz.path(&quot;base_code&quot;).asText())</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">                || !raiz.path(&quot;time_last_update_unix&quot;).isIntegralNumber()</span>
+<span class="pc bpc" id="L80" title="1 of 4 branches missed.">                || !tasas.isObject() || tasas.isEmpty()) {</span>
+<span class="fc" id="L81">            throw new IOException(&quot;respuesta inesperada del proveedor&quot;);</span>
+        }
+<span class="fc" id="L83">        Map&lt;String, BigDecimal&gt; tabla = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L84">        tasas.fields().forEachRemaining(t -&gt; {</span>
+<span class="pc bpc" id="L85" title="1 of 4 branches missed.">            if (t.getValue().isNumber() &amp;&amp; t.getValue().decimalValue().signum() &gt; 0) {</span>
+<span class="fc" id="L86">                tabla.put(t.getKey(), t.getValue().decimalValue());</span>
+            }
+<span class="fc" id="L88">        });</span>
+<span class="fc" id="L89">        return new TablaTasas(base, tabla, Instant.ofEpochSecond(raiz.path(&quot;time_last_update_unix&quot;).longValue()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
