@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sobre-evento.schema.json",
+  "title": "SobreEvento",
+  "description": "Estructura común a todos los eventos del sistema.",
+  "type": "object",
+  "required": ["eventoId", "tipo", "versionEsquema", "ocurridoEn", "productoId", "datos"],
+  "properties": {
+    "eventoId": { "type": "string", "format": "uuid", "description": "Identificador único del evento. Base de la idempotencia del consumidor." },
+    "tipo": { "type": "string" },
+    "versionEsquema": { "type": "integer", "minimum": 1 },
+    "ocurridoEn": { "type": "string", "format": "date-time" },
+    "productoId": { "type": "string", "format": "uuid", "description": "Clave de partición del mensaje en Kafka." },
+    "datos": { "type": "object" }
+  }
+}
