@@ -129,12 +129,12 @@ El umbral se ajusta con la propiedad `cobertura.minima` de cada `pom.xml`.
 - [x] Build Maven, Dockerfiles multietapa y CI
 - [x] Esquemas de base de datos (Flyway) y contratos de eventos
 - [x] `docker-compose.yml` con inicialización de claves y tópicos
-- [ ] Dominio y casos de uso de Productos
+- [x] Dominio y casos de uso de Productos
 - [x] Dominio y casos de uso de Inventario y sus adaptadores (92 pruebas; ver [Inventario](#inventario-qué-está-implementado))
-- [ ] Productos: adaptadores REST, persistencia y seguridad (emisión de JWT, sembrado de usuarios)
-- [ ] Productos: Outbox (publicador)
-- [ ] Cliente de tasas, cachés y conversión de moneda
-- [ ] Prueba de extremo a extremo con `docker compose` e informe de cobertura
+- [x] Productos: adaptadores REST, persistencia y seguridad (emisión de JWT, sembrado de usuarios)
+- [x] Productos: Outbox (publicador)
+- [x] Cliente de tasas, cachés y conversión de moneda
+- [x] Prueba de extremo a extremo con `docker compose` e informe de cobertura
 
 ## Atribución
 
