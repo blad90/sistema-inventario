@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "producto-actualizado.schema.json",
+  "title": "ProductoActualizado",
+  "description": "Emitido por Productos al actualizar un producto. Lleva el estado completo (no un delta) para tolerar reintentos y reordenamientos.",
+  "allOf": [{ "$ref": "sobre-evento.schema.json" }],
+  "type": "object",
+  "required": ["versionProducto"],
+  "properties": {
+    "tipo": { "const": "ProductoActualizado" },
+    "versionProducto": { "type": "integer", "minimum": 1 },
+    "datos": {
+      "type": "object",
+      "required": ["sku", "nombre", "categoria"],
+      "additionalProperties": false,
+      "properties": {
+        "sku": { "type": "string", "maxLength": 64 },
+        "nombre": { "type": "string", "maxLength": 200 },
+        "categoria": { "type": "string", "maxLength": 100 }
+      }
+    }
+  },
+  "examples": [{
+    "eventoId": "a3e8d1f4-7c52-4b9a-8e10-5d2f6a7b8c93",
+    "tipo": "ProductoActualizado",
+    "versionEsquema": 1,
+    "ocurridoEn": "2026-12-16T15:02:11Z",
+    "productoId": "0d9b7c9e-5a43-4a3b-8f2e-1c6d4b7a9e20",
+    "versionProducto": 1,
+    "datos": { "sku": "TEC-0001", "nombre": "Teclado mecánico 75%", "categoria": "Periféricos" }
+  }]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "producto-eliminado.schema.json",
+  "title": "ProductoEliminado",
+  "description": "Emitido por Productos al eliminar (lógicamente) un producto.",
+  "allOf": [{ "$ref": "sobre-evento.schema.json" }],
+  "type": "object",
+  "required": ["versionProducto"],
+  "properties": {
+    "tipo": { "const": "ProductoEliminado" },
+    "versionProducto": { "type": "integer", "minimum": 1 },
+    "datos": {
+      "type": "object",
+      "required": ["sku"],
+      "additionalProperties": false,
+      "properties": { "sku": { "type": "string", "maxLength": 64 } }
+    }
+  },
+  "examples": [{
+    "eventoId": "c71b2e90-3d4f-4a6b-9c85-0e1f2a3b4c5d",
+    "tipo": "ProductoEliminado",
+    "versionEsquema": 1,
+    "ocurridoEn": "2026-12-16T16:45:00Z",
+    "productoId": "0d9b7c9e-5a43-4a3b-8f2e-1c6d4b7a9e20",
+    "versionProducto": 2,
+    "datos": { "sku": "TEC-0001" }
+  }]
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "inventario-ajustado.schema.json",
+  "title": "InventarioAjustado",
+  "description": "Emitido por Inventario tras registrar un movimiento. Tópico: inventario.eventos.",
+  "allOf": [{ "$ref": "sobre-evento.schema.json" }],
+  "type": "object",
+  "properties": {
+    "tipo": { "const": "InventarioAjustado" },
+    "datos": {
+      "type": "object",
+      "required": ["movimientoId", "tipoMovimiento", "cantidad", "stockAnterior", "stockResultante", "usuario"],
+      "additionalProperties": false,
+      "properties": {
+        "movimientoId": { "type": "string", "format": "uuid" },
+        "tipoMovimiento": { "enum": ["ENTRADA", "SALIDA"] },
+        "cantidad": { "type": "integer", "minimum": 1 },
+        "stockAnterior": { "type": "integer", "minimum": 0 },
+        "stockResultante": { "type": "integer", "minimum": 0 },
+        "motivo": { "type": "string", "maxLength": 255 },
+        "usuario": { "type": "string" }
+      }
+    }
+  },
+  "examples": [{
+    "eventoId": "e5f60718-293a-4b4c-8d5e-6f7081920a3b",
+    "tipo": "InventarioAjustado",
+    "versionEsquema": 1,
+    "ocurridoEn": "2026-12-16T17:10:00Z",
+    "productoId": "0d9b7c9e-5a43-4a3b-8f2e-1c6d4b7a9e20",
+    "datos": {
+      "movimientoId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "tipoMovimiento": "ENTRADA",
+      "cantidad": 50,
+      "stockAnterior": 0,
+      "stockResultante": 50,
+      "motivo": "Compra a proveedor",
+      "usuario": "admin"
+    }
+  }]
+}

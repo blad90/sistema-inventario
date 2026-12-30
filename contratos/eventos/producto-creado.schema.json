@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "producto-creado.schema.json",
+  "title": "ProductoCreado",
+  "description": "Emitido por Productos al crear un producto. Tópico: productos.eventos.",
+  "allOf": [{ "$ref": "sobre-evento.schema.json" }],
+  "type": "object",
+  "required": ["versionProducto"],
+  "properties": {
+    "tipo": { "const": "ProductoCreado" },
+    "versionProducto": { "type": "integer", "minimum": 0 },
+    "datos": {
+      "type": "object",
+      "required": ["sku", "nombre", "categoria"],
+      "additionalProperties": false,
+      "properties": {
+        "sku": { "type": "string", "maxLength": 64 },
+        "nombre": { "type": "string", "maxLength": 200 },
+        "categoria": { "type": "string", "maxLength": 100 }
+      }
+    }
+  },
+  "examples": [{
+    "eventoId": "6f1c3a52-0b7e-4c5d-9a41-2f8d6e0b9c11",
+    "tipo": "ProductoCreado",
+    "versionEsquema": 1,
+    "ocurridoEn": "2026-12-16T14:30:00Z",
+    "productoId": "0d9b7c9e-5a43-4a3b-8f2e-1c6d4b7a9e20",
+    "versionProducto": 0,
+    "datos": { "sku": "TEC-0001", "nombre": "Teclado mecánico", "categoria": "Periféricos" }
+  }]
+}

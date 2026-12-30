@@ -1,0 +1,169 @@
+# Ecosistema completo: `docker compose up --build`
+# Todos los valores tienen un default de desarrollo; se pueden sobreescribir con .env (ver .env.example).
+name: sistema-inventario
+
+services:
+  # --- Inicialización de claves JWT: privada solo para Productos, pública para ambos ---
+  claves-jwt:
+    build: ./docker/claves-jwt
+    volumes:
+      - jwt_privada:/claves/privada
+      - jwt_publica:/claves/publica
+    restart: "no"
+
+  # --- Bases de datos: una por servicio (sin esquema compartido) ---
+  bd-productos:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_PRODUCTOS_DB:-productos}
+      POSTGRES_USER: ${POSTGRES_PRODUCTOS_USUARIO:-productos}
+      POSTGRES_PASSWORD: ${POSTGRES_PRODUCTOS_CLAVE:-productos_dev}
+    volumes:
+      - bd_productos_datos:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${PUERTO_BD_PRODUCTOS:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bd-inventario:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_INVENTARIO_DB:-inventario}
+      POSTGRES_USER: ${POSTGRES_INVENTARIO_USUARIO:-inventario}
+      POSTGRES_PASSWORD: ${POSTGRES_INVENTARIO_CLAVE:-inventario_dev}
+    volumes:
+      - bd_inventario_datos:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${PUERTO_BD_INVENTARIO:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Caché: sin persistencia, es solo caché ---
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Mensajería: Kafka en modo KRaft (sin ZooKeeper) ---
+  # PLAINTEXT (9092) para la red de Docker; EXTERNAL (9094) para desarrollo desde el host.
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # --- Creación explícita de tópicos (3 particiones; el orden se garantiza por clave) ---
+  kafka-topicos:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for t in productos.eventos inventario.eventos productos.eventos.inventario.dlq; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 3 --replication-factor 1
+        done
+
+  # --- Microservicios ---
+  servicio-productos:
+    build:
+      context: ./servicio-productos
+    depends_on:
+      claves-jwt:
+        condition: service_completed_successfully
+      bd-productos:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-topicos:
+        condition: service_completed_successfully
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://bd-productos:5432/${POSTGRES_PRODUCTOS_DB:-productos}
+      QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_PRODUCTOS_USUARIO:-productos}
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PRODUCTOS_CLAVE:-productos_dev}
+      QUARKUS_REDIS_HOSTS: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SMALLRYE_JWT_SIGN_KEY_LOCATION: /claves/privada/privada.pem
+      MP_JWT_VERIFY_PUBLICKEY_LOCATION: /claves/publica/publica.pem
+      TASAS_URL: ${TASAS_URL:-https://open.er-api.com/v6}
+      TASAS_MONEDA_BASE: ${MONEDA_BASE:-USD}
+      USUARIOS_ADMIN_NOMBRE: ${USUARIO_ADMIN_NOMBRE:-admin}
+      USUARIOS_ADMIN_CLAVE: ${USUARIO_ADMIN_CLAVE:-admin123}
+      USUARIOS_BASICO_NOMBRE: ${USUARIO_BASICO_NOMBRE:-usuario}
+      USUARIOS_BASICO_CLAVE: ${USUARIO_BASICO_CLAVE:-usuario123}
+    volumes:
+      - jwt_privada:/claves/privada:ro
+      - jwt_publica:/claves/publica:ro
+    ports:
+      - "${PUERTO_PRODUCTOS:-8081}:8080"
+    restart: unless-stopped
+
+  # Inventario NO depende de Productos: solo de su propia infraestructura (desacople real).
+  servicio-inventario:
+    build:
+      context: ./servicio-inventario
+    depends_on:
+      claves-jwt:
+        condition: service_completed_successfully
+      bd-inventario:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-topicos:
+        condition: service_completed_successfully
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://bd-inventario:5432/${POSTGRES_INVENTARIO_DB:-inventario}
+      QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_INVENTARIO_USUARIO:-inventario}
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_INVENTARIO_CLAVE:-inventario_dev}
+      QUARKUS_REDIS_HOSTS: redis://redis:6379/1
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MP_JWT_VERIFY_PUBLICKEY_LOCATION: /claves/publica/publica.pem
+    volumes:
+      - jwt_publica:/claves/publica:ro   # solo la pública
+    ports:
+      - "${PUERTO_INVENTARIO:-8082}:8080"
+    restart: unless-stopped
+
+volumes:
+  bd_productos_datos:
+  bd_inventario_datos:
+  jwt_privada:
+  jwt_publica:
