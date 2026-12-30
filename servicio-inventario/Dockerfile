@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# ---- Fase de construcción ----
+# ---- Etapa de construcción ----
 FROM maven:3.9-eclipse-temurin-21 AS construccion
 WORKDIR /app
 COPY pom.xml .
@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
 COPY src ./src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
-# ---- Fase de ejecución ----
+# ---- Etapa de ejecución ----
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
